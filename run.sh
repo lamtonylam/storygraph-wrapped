@@ -28,7 +28,9 @@ uv run scrape.py "$USER_NAME" --out books.json --profile-out profile.json
 # 2. Match to the CSV export and keep only books finished in $YEAR.
 uv run match.py books.json "$CSV" --year "$YEAR" --out matched.json
 
-# 3. Download covers and render the photo wall, the count image and the story.
+# 3. Download covers and render the photo wall, the count image, the story,
+#    the top-genres card and the total-pages card. (Genres/pages need a fresh
+#    scrape; older matched.json files are skipped with a warning.)
 if [ -n "$COLS" ]; then
   uv run wall.py matched.json --year "$YEAR" --style "$STYLE" --story --cols "$COLS"
 else
@@ -36,4 +38,4 @@ else
 fi
 
 echo
-echo "Done -> wrapped_wall.png, wrapped_count.png and wrapped_story.png ($STYLE)"
+echo "Done -> wrapped_wall.png, wrapped_count.png, wrapped_story.png, wrapped_genres.png and wrapped_pages.png ($STYLE)"

@@ -7,6 +7,8 @@ Generate Spotify-Wrapped-style yearly reading recap images from your public Stor
 - `wrapped_wall.png` — cover grid in finish order
 - `wrapped_count.png` — standalone book count card (`1080×1350`, 4:5)
 - `wrapped_story.png` — Instagram Story layout (`2160×3840`, 9:16, with `--story`)
+- `wrapped_genres.png` — top 5 most-read genres card (`1080×1350`, 4:5; needs genres from a fresh `scrape.py` run)
+- `wrapped_pages.png` — total pages read card (`1080×1350`, 4:5; needs page counts from a fresh `scrape.py` run)
 
 ## Requirements
 
@@ -30,7 +32,7 @@ uv run wall.py matched.json --year 2026 --style light --story
 | Flag | Description |
 | --- | --- |
 | `--style light\|dark` | Theme (`light` default, or `dark`) |
-| `--cols N` | Grid columns (`light`: auto square-ish; `dark`: 7) |
+| `--cols N` | Grid columns (auto-fitted to the 4:5 wall by default) |
 | `--title TEXT` | Custom headline |
 | `--captions` | Show title and author under each cover |
 | `--story [PATH]` | Render 9:16 Story image (default `wrapped_story.png`) |
@@ -39,6 +41,13 @@ uv run wall.py matched.json --year 2026 --style light --story
 | `--no-logo` | Omit StoryGraph mark from footer |
 | `--wall PATH` | Wall output path (default `wrapped_wall.png`) |
 | `--count PATH` | Count output path (default `wrapped_count.png`) |
+| `--genres PATH` | Top-genres card output path (default `wrapped_genres.png`) |
+| `--no-genres` | Skip the top-genres card |
+| `--include-broad-genres` | Let `fiction` / `nonfiction` count as genres (excluded by default) |
+| `--pages PATH` | Total-pages card output path (default `wrapped_pages.png`) |
+| `--no-pages` | Skip the total-pages card |
+
+If `matched.json` has no genre or page data (an older scrape), `wall.py` warns and skips the corresponding card — re-run `scrape.py` to populate them.
 
 ## Assets
 

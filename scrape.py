@@ -35,6 +35,7 @@ UA = (
 )
 MAX_REDIRECTS = 5
 MAX_PAGES = 50
+PAGES_RE = re.compile(r"(\d[\d,]*)\s+pages?\b", re.IGNORECASE)
 
 
 class BookPaneParser(HTMLParser):
@@ -55,6 +56,26 @@ class BookPaneParser(HTMLParser):
         self._in_title_h3 = False
         self._title_parts: list[str] = []
         self._author_parts: list[str] = []
+        self._tag_section_depth = 0  # inside div.book-pane-tag-section (genre pills)
+        self._in_genre_span = False
+        self._genre_parts: list[str] = []
+        self._toggle_info_depth = 0  # inside span.toggle-edition-info-link ("N pages ...")
+        self._toggle_info_parts: list[str] = []
+
+    def _reset_transient(self) -> None:
+        """Drop every in-flight flag/buffer (title, author, edition, tags, toggle info)."""
+        self._field = None
+        self._edition_depth = 0
+        self._in_edition_label = False
+        self._tag_title = ""
+        self._in_title_h3 = False
+        self._title_parts.clear()
+        self._author_parts.clear()
+        self._tag_section_depth = 0
+        self._in_genre_span = False
+        self._genre_parts.clear()
+        self._toggle_info_depth = 0
+        self._toggle_info_parts.clear()
 
     def _flush_title(self) -> None:
         if self._cur is not None and self._title_parts and "title" not in self._cur:
@@ -75,6 +96,23 @@ class BookPaneParser(HTMLParser):
         if self._field == "author":
             self._field = None
 
+    def _flush_genre(self) -> None:
+        self._in_genre_span = False
+        text = "".join(self._genre_parts).strip()
+        self._genre_parts.clear()
+        if text and self._cur is not None:
+            self._cur.setdefault("genres", []).append(text)
+
+    def _flush_toggle_info(self) -> None:
+        self._toggle_info_depth = 0
+        text = "".join(self._toggle_info_parts)
+        self._toggle_info_parts.clear()
+        if self._cur is None or "pages" in self._cur:
+            return
+        m = PAGES_RE.search(text)
+        if m:
+            self._cur["pages"] = int(m.group(1).replace(",", ""))
+
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         bid = a.get("data-book-id") or ""
@@ -87,19 +125,35 @@ class BookPaneParser(HTMLParser):
             if bid not in self.books:
                 self._flush_title()
                 self._flush_author()
+                self._reset_transient()
                 self.books[bid] = {"id": bid, "contributors": []}
             elif self.books[bid] is not self._cur:
                 # Re-entering the same book (mobile copy): nothing else carries over.
                 self._flush_title()
                 self._flush_author()
-                self._field = None
-                self._edition_depth = 0
-                self._in_edition_label = False
-                self._tag_title = ""
+                self._reset_transient()
             self._cur = self.books[bid]
 
         if self._cur is None:
             return
+
+        # Genre pills: <div class="book-pane-tag-section ..."> holds a desktop and a
+        # mobile <div>, each with the same <span class="... text-teal-700 ...">genre</span>
+        # pills (mood/pace pills are text-pink-500 and must be ignored). Match on exact
+        # class tokens: "hover:text-cyan-700" etc. must not count.
+        if tag == "div" and ("book-pane-tag-section" in cls.split() or self._tag_section_depth):
+            self._tag_section_depth += 1
+        elif self._tag_section_depth and tag == "span" and "text-teal-700" in cls.split():
+            self._in_genre_span = True
+            self._genre_parts.clear()
+
+        # Page count: the outer <span class="toggle-edition-info-link ..."> holds the
+        # text "378 pages • digital • 2022" with nested separator <span>s and an <svg>.
+        if tag == "span" and "toggle-edition-info-link" in cls.split():
+            self._toggle_info_depth = 1
+            self._toggle_info_parts.clear()
+        elif self._toggle_info_depth and tag == "span":
+            self._toggle_info_depth += 1
 
         if tag == "p" and self._in_title_h3:
             # StoryGraph leaves the <h3> open around the author <p>; a browser
@@ -144,10 +198,26 @@ class BookPaneParser(HTMLParser):
             self._flush_title()
         if tag == "a" and self._field == "author":
             self._flush_author()
+        if tag == "span" and self._in_genre_span:
+            self._flush_genre()
+        if tag == "div" and self._tag_section_depth:
+            self._tag_section_depth -= 1
+            if not self._tag_section_depth:
+                self._in_genre_span = False
+        if tag == "span" and self._toggle_info_depth:
+            self._toggle_info_depth -= 1
+            if not self._toggle_info_depth:
+                self._flush_toggle_info()
 
     def handle_data(self, data):
         if self._cur is None:
             return
+
+        # Buffer tag/toggle text first so the title/author early returns can't starve it.
+        if self._toggle_info_depth:
+            self._toggle_info_parts.append(data)
+        if self._in_genre_span:
+            self._genre_parts.append(data)
 
         if self._in_title_h3 and self._field == "title":
             if "title" not in self._cur:
@@ -181,6 +251,8 @@ class BookPaneParser(HTMLParser):
     def close(self) -> None:
         self._flush_title()
         self._flush_author()
+        self._flush_genre()
+        self._flush_toggle_info()
         super().close()
 
 
@@ -328,6 +400,16 @@ def _parse_books_page(html: str) -> list[dict]:
             b["title"] = re.split(r"\s+by\s+", alt)[0].strip()
         b.pop("cover_alt", None)
         b["title"] = unescape(b["title"]).strip()
+        # Genres are rendered twice per pane (desktop + mobile pills): de-duplicate in
+        # order. Always emit a list; `pages` stays absent when unknown.
+        genres: list[str] = []
+        seen_genres: set[str] = set()
+        for g in b.get("genres", []):
+            g = unescape(g).strip()
+            if g and g.lower() not in seen_genres:
+                seen_genres.add(g.lower())
+                genres.append(g)
+        b["genres"] = genres
         books.append(b)
     return books
 

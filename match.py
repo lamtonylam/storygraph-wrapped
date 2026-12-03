@@ -98,6 +98,8 @@ def match(scraped: list[dict], rows: list[dict], year: int) -> list[dict]:
         csv_authors = row.get("Authors", "")
         author = b.get("author", "")
         contributors = list(b.get("contributors", []))
+        genres = list(b.get("genres", []))
+        pages = b.get("pages")
         if csv_authors:
             primary_csv = csv_authors.split(",")[0].strip()
             if not author:
@@ -114,6 +116,9 @@ def match(scraped: list[dict], rows: list[dict], year: int) -> list[dict]:
                 **b,
                 "author": author,
                 "contributors": contributors,
+                # Normalised so older books.json files get the same schema.
+                "genres": genres,
+                "pages": pages,
                 "csv_title": row.get("Title", ""),
                 "csv_authors": csv_authors,
                 "read_status": row.get("Read Status", ""),
