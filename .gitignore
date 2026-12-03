@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.ruff_cache/
+*.pyc
+covers/
+avatars/
+books.json
+matched.json
+profile.json
+export.csv
+wrapped_*.png

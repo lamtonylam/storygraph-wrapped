@@ -1,0 +1,6 @@
+[project]
+name = "storygraph-wrapped"
+version = "0.1.0"
+description = "Spotify-Wrapped-style photo wall of your yearly StoryGraph reads"
+requires-python = ">=3.10"
+dependencies = ["pillow>=10"]
